@@ -1,38 +1,123 @@
 package pl.travian.model
 
+import pl.travian.model.spec.BuildingLevelSpecResult
+import pl.travian.model.spec.BuildingSpecProvider
+
 class Village(
     val name: String,
     val seconds: Long = 0,
-    val lumber: Int = 0,
-    val clay: Int = 0,
-    val iron: Int = 0,
-    val crop: Int = 0,
+    val resources: Resources,
     val warehouse: Int = 800,
     val granary: Int = 800,
-    val map: Map<Int, Building>
+    val buildingsMap: Map<Int, Building>
 ) {
 
-    fun buildingPossibilities(type: BuildingType): List<BuildingPossibility> {
-        val buildings = map.filter { it.value.type == type }
+    companion object {
+        fun create4444(name: String, resources: Resources, buildingsMap: Map<Int, Building>): Village {
+            return Village(
+                name = name,
+                resources = resources,
+                buildingsMap = buildingsMap
+            )
+        }
+    }
+
+    fun buildingPossibilities(
+        type: BuildingType,
+        specProvider: BuildingSpecProvider
+    ): List<BuildingPossibility> {
+        val buildings = buildingsMap.filter { it.value.type == type }
         if (buildings.isEmpty()) {
             return emptyList()
         }
+        val productionPerHour = productionPerHour(specProvider)
 
-        return buildings.map {
+        return buildings.mapNotNull {
             val nextLevel = it.value.level + 1
-            val cost = type.costForLevel(nextLevel)
+            val spec = specProvider.specLevelFor(type, nextLevel)
 
-            if (lumber < cost.lumber || clay < cost.clay || iron < cost.iron || crop < cost.crop) {
-                return@map null
+            when (spec) {
+                is BuildingLevelSpecResult.NotSpecified -> null
+                is BuildingLevelSpecResult.Found -> {
+                    val missingPrerequisites = spec.prerequisites.filter { prerequisite ->
+                        buildingsMap.values.none { building ->
+                            building.type == prerequisite.type && building.level >= prerequisite.level
+                        }
+                    }
+                    val reasons = buildList {
+                        if (missingPrerequisites.isNotEmpty()) {
+                            add(BuildingPossibility.BlockReason.MissingBuildings(missingPrerequisites))
+                        }
+                        if (!(resources canAfford spec.cost)) {
+                            val missing = spec.cost.shortfallComparedTo(resources)
+                            add(
+                                BuildingPossibility.BlockReason.InsufficientResources(
+                                    required = spec.cost,
+                                    available = resources,
+                                    missing = missing,
+                                    cause = resourceShortageCause(spec.cost, missing, productionPerHour),
+                                )
+                            )
+                        }
+                    }
+
+                    BuildingPossibility.fromReasons(
+                        slotIndex = it.key,
+                        type = type,
+                        targetLevel = nextLevel,
+                        reasons = reasons,
+                    )
+                }
             }
 
-            BuildingPossibility.Available(
-                slotIndex = it.key,
-                type = type,
-                targetLevel = nextLevel,
-//                cost = cost
+        }
+    }
+
+    private fun productionPerHour(specProvider: BuildingSpecProvider): Resources =
+        buildingsMap.values.fold(Resources(0, 0, 0, 0)) { production, building ->
+            val spec = specProvider.specLevelFor(building.type, building.level)
+            if (spec is BuildingLevelSpecResult.Found) {
+                production + spec.productionPerHour
+            } else {
+                production
+            }
+        }
+
+    private fun resourceShortageCause(
+        required: Resources,
+        missing: Resources,
+        productionPerHour: Resources,
+    ): BuildingPossibility.ResourceShortageCause {
+        val missingWarehouseCapacity =
+            (maxOf(required.lumber, required.clay, required.iron) - warehouse).coerceAtLeast(0)
+        val missingGranaryCapacity = (required.crop - granary).coerceAtLeast(0)
+        if (missingWarehouseCapacity > 0 || missingGranaryCapacity > 0) {
+            return BuildingPossibility.ResourceShortageCause.StorageTooSmall(
+                missingWarehouseCapacity = missingWarehouseCapacity,
+                missingGranaryCapacity = missingGranaryCapacity,
             )
-        }.filterNotNull()
+        }
+
+        val shortages = listOf(
+            Triple(Resource.LUMBER, missing.lumber, productionPerHour.lumber),
+            Triple(Resource.CLAY, missing.clay, productionPerHour.clay),
+            Triple(Resource.IRON, missing.iron, productionPerHour.iron),
+            Triple(Resource.CROP, missing.crop, productionPerHour.crop),
+        )
+        if (missing.crop > 0 && productionPerHour.crop <= 0) {
+            return BuildingPossibility.ResourceShortageCause.NonPositiveCropProduction
+        }
+
+        val (resource, secondsToWait) = shortages
+            .filter { (_, amountMissing, _) -> amountMissing > 0 }
+            .map { (resource, amountMissing, ratePerHour) ->
+                check(ratePerHour > 0) { "$resource must have positive production" }
+                val amount = ((amountMissing.toLong() * 3600 + ratePerHour - 1) / ratePerHour).toInt()
+                resource to amount
+            }
+            .maxBy { it.second }
+
+        return BuildingPossibility.ResourceShortageCause.WaitingForProduction(secondsToWait, resource)
     }
 
 }
