@@ -7,6 +7,10 @@ enum class BuildingType{
     CLAY_PIT,
     IRON_MINER,
     CROP,
-    WAREHOUSE
+    WAREHOUSE,
+    WORKSHOP,
+    ACADEMY,
+    BARRACKS,
+    RALLY_POINT
 
 }

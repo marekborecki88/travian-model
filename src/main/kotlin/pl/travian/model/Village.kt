@@ -30,7 +30,7 @@ class Village(
         if (buildings.isEmpty()) {
             return emptyList()
         }
-        val productionPerHour = productionPerHour(specProvider)
+        val productionPerHour = villageProductionPerHour(specProvider)
 
         return buildings.mapNotNull {
             val nextLevel = it.value.level + 1
@@ -73,15 +73,26 @@ class Village(
         }
     }
 
-    private fun productionPerHour(specProvider: BuildingSpecProvider): Resources =
-        buildingsMap.values.fold(Resources(0, 0, 0, 0)) { production, building ->
-            val spec = specProvider.specLevelFor(building.type, building.level)
-            if (spec is BuildingLevelSpecResult.Found) {
-                production + spec.productionPerHour
-            } else {
-                production
+    private fun villageProductionPerHour(specProvider: BuildingSpecProvider): Resources =
+        buildingsMap.values
+            .filter { building ->
+                when (building.type) {
+                    BuildingType.WOODCUTTER,
+                    BuildingType.CLAY_PIT,
+                    BuildingType.IRON_MINER,
+                    BuildingType.CROP -> true
+
+                    else -> false
+                }
             }
-        }
+            .fold(Resources(0, 0, 0, 0)) { production, building ->
+                val spec = specProvider.specLevelFor(building.type, building.level)
+                if (spec is BuildingLevelSpecResult.Found) {
+                    production + spec.productionPerHour
+                } else {
+                    production
+                }
+            }
 
     private fun resourceShortageCause(
         required: Resources,

@@ -2,8 +2,6 @@ package pl.travian.model
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
-import pl.travian.model.spec.BuildingLevelSpecResult
-import pl.travian.model.spec.BuildingSpecProvider
 
 class VillageTest : FunSpec({
     test("should report missing resources when village cannot afford an upgrade") {
@@ -16,7 +14,7 @@ class VillageTest : FunSpec({
         )
 
         //when
-        val possibilities = village.buildingPossibilities(BuildingType.MAIN_BUILDING, defaultSpecProvider())
+        val possibilities = village.buildingPossibilities(BuildingType.MAIN_BUILDING, TestBuildingSpecProvider)
 
         //then
         possibilities.shouldContainExactly(
@@ -44,15 +42,11 @@ class VillageTest : FunSpec({
             resources = Resources(800, 800, 800, 800),
             buildingsMap = mapOf(26 to Building(BuildingType.MAIN_BUILDING, 1))
         )
-        val specProvider = BuildingSpecProvider { _, _ ->
-            BuildingLevelSpecResult.Found(
-                Resources(90, 50, 75, 25),
-                2620,
-                2,
-                2,
-                listOf(prerequisite)
-            )
-        }
+        val specProvider = TestBuildingSpecProvider.withPrerequisites(
+            BuildingType.MAIN_BUILDING,
+            2,
+            listOf(prerequisite),
+        )
 
         //when
         val possibilities = village.buildingPossibilities(BuildingType.MAIN_BUILDING, specProvider)
@@ -79,7 +73,7 @@ class VillageTest : FunSpec({
         )
 
         //when
-        val possibilities = village.buildingPossibilities(BuildingType.MAIN_BUILDING, defaultSpecProvider())
+        val possibilities = village.buildingPossibilities(BuildingType.MAIN_BUILDING, TestBuildingSpecProvider)
 
         //then
         possibilities.shouldContainExactly(
@@ -108,7 +102,7 @@ class VillageTest : FunSpec({
         )
 
         //when
-        val possibilities = village.buildingPossibilities(BuildingType.MAIN_BUILDING, defaultSpecProvider())
+        val possibilities = village.buildingPossibilities(BuildingType.MAIN_BUILDING, TestBuildingSpecProvider)
 
         //then
         possibilities.shouldContainExactly(
@@ -139,52 +133,40 @@ class VillageTest : FunSpec({
         )
 
         //when
-        val possibilities = village.buildingPossibilities(BuildingType.MAIN_BUILDING, defaultSpecProvider())
+        val possibilities = village.buildingPossibilities(BuildingType.MAIN_BUILDING, TestBuildingSpecProvider)
 
         //then
         possibilities.shouldContainExactly(
             BuildingPossibility.Available(26, BuildingType.MAIN_BUILDING, 2)
         )
     }
+    test("should allow building a Workshop when its prerequisites are met") {
+        //given
+        val village = Village(
+            name = "TestVillage",
+            resources = Resources(800, 800, 800, 800),
+            buildingsMap = mapOf(
+                20 to Building(BuildingType.ACADEMY, 10),
+                26 to Building(BuildingType.MAIN_BUILDING, 5),
+            )
+        )
+
+        //when
+        val possibilities = village.buildingPossibilities(BuildingType.WORKSHOP, TestBuildingSpecProvider)
+
+        //then
+        possibilities.shouldContainExactly(
+            BuildingPossibility.Available(19, BuildingType.WORKSHOP, 1)
+        )
+    }
 })
 
-fun defaultResourceField(): Map<Int, Building> = (1..18).associateWith {
-    Building(// ID 1..4
-        when ((it - 1) / 4) {
-            0 -> BuildingType.WOODCUTTER // ID 1..4
-            1 -> BuildingType.CLAY_PIT// ID 5..8
-            2 -> BuildingType.IRON_MINER   // ID 9..12
-            else -> BuildingType.CROP // ID 13..18
-        }, 0
-    )
-}
-
-fun defaultSpecProvider(): BuildingSpecProvider = { type: BuildingType, level: Int ->
-    when {
-        type == BuildingType.MAIN_BUILDING && level == 2 -> BuildingLevelSpecResult.Found(
-            Resources(90, 50, 75, 25),
-            2620,
-            2,
-            2,
-            emptyList(),
-            Resources(0, 0, 0, 0),
-        )
-
-        level == 0 -> BuildingLevelSpecResult.Found(
-            cost = Resources(0, 0, 0, 0),
-            constructionTime = 0,
-            population = 0,
-            culturePoint = 0,
-            prerequisites = emptyList(),
-            productionPerHour = when (type) {
-                BuildingType.WOODCUTTER -> Resources(3, 0, 0, 0)
-                BuildingType.CLAY_PIT -> Resources(0, 3, 0, 0)
-                BuildingType.IRON_MINER -> Resources(0, 0, 3, 0)
-                BuildingType.CROP -> Resources(0, 0, 0, 3)
-                else -> Resources(0, 0, 0, 0)
-            },
-        )
-
-        else -> BuildingLevelSpecResult.NotSpecified
+fun defaultResourceField(): Map<Int, Building> = (1..18).associateWith { index ->
+    val type = when ((index - 1) / 4) {
+        0 -> BuildingType.WOODCUTTER
+        1 -> BuildingType.CLAY_PIT
+        2 -> BuildingType.IRON_MINER
+        else -> BuildingType.CROP
     }
+    Building(type, 0)
 }
