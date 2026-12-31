@@ -156,9 +156,109 @@ class VillageTest : FunSpec({
 
         //then
         possibilities.shouldContainExactly(
-            BuildingPossibility.Available(19, BuildingType.WORKSHOP, 1)
+            BuildingPossibility.Available(null, BuildingType.WORKSHOP, 1)
         )
     }
+
+    test("should block building a Workshop when required Academy and Main Building on demanded level are missing") {
+        //given
+        val village = Village(
+            name = "TestVillage",
+            resources = Resources(800, 800, 800, 800),
+            buildingsMap = defaultResourceField() + mapOf(
+                26 to Building(BuildingType.MAIN_BUILDING, 1),
+            )
+        )
+
+        //when
+        val possibilities = village.buildingPossibilities(BuildingType.WORKSHOP, TestBuildingSpecProvider)
+
+        //then
+        possibilities.shouldContainExactly(
+            BuildingPossibility.Blocked(
+                null,
+                BuildingType.WORKSHOP,
+                1,
+                listOf(
+                    BuildingPossibility.BlockReason.MissingBuildings(
+                        listOf(
+                            Building(BuildingType.ACADEMY, 10),
+                            Building(BuildingType.MAIN_BUILDING, 5),
+                        )
+                    )
+                )
+            )
+        )
+    }
+
+    test("should block building a Workshop when required Academy is missing") {
+        //given
+        val village = Village(
+            name = "TestVillage",
+            resources = Resources(800, 800, 800, 800),
+            buildingsMap = defaultResourceField() + mapOf(
+                26 to Building(BuildingType.MAIN_BUILDING, 1),
+                25 to Building(BuildingType.MAIN_BUILDING, 5),
+            )
+        )
+
+        //when
+        val possibilities = village.buildingPossibilities(BuildingType.WORKSHOP, TestBuildingSpecProvider)
+
+        //then
+        possibilities.shouldContainExactly(
+            BuildingPossibility.Blocked(
+                null,
+                BuildingType.WORKSHOP,
+                1,
+                listOf(
+                    BuildingPossibility.BlockReason.MissingBuildings(
+                        listOf(
+                            Building(BuildingType.ACADEMY, 10)
+                        )
+                    )
+                )
+            )
+        )
+    }
+
+    test("should block building an Academy when warehouse is too small") {
+        //given
+        val village = Village(
+            name = "TestVillage",
+            resources = Resources(800, 800, 800, 800),
+            buildingsMap = defaultResourceField()
+                    + mapOf(
+                26 to Building(BuildingType.MAIN_BUILDING, 3),
+                25 to Building(BuildingType.BARRACKS, 3),
+                24 to Building(BuildingType.ACADEMY, 6),
+            )
+        )
+
+        //when
+        val possibilities = village.buildingPossibilities(BuildingType.ACADEMY, TestBuildingSpecProvider)
+
+        //then
+        possibilities.shouldContainExactly(
+            BuildingPossibility.Blocked(
+                24,
+                BuildingType.ACADEMY,
+                7,
+                listOf(
+                    BuildingPossibility.BlockReason.InsufficientResources(
+                        required = Resources(970, 705, 395, 175),
+                        available = Resources(800, 800, 800, 800),
+                        missing = Resources(170, 0, 0, 0),
+                        cause = BuildingPossibility.ResourceShortageCause.StorageTooSmall(
+                            missingWarehouseCapacity = 170,
+                            missingGranaryCapacity = 0
+                        )
+                    )
+                )
+            )
+        )
+    }
+
 })
 
 fun defaultResourceField(): Map<Int, Building> = (1..18).associateWith { index ->

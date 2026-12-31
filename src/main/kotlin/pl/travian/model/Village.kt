@@ -26,14 +26,14 @@ class Village(
         type: BuildingType,
         specProvider: BuildingSpecProvider
     ): List<BuildingPossibility> {
-        val buildings = buildingsMap.filter { it.value.type == type }
-        if (buildings.isEmpty()) {
-            return emptyList()
-        }
+        val buildings: List<Pair<Int?, Int>> = buildingsMap
+            .filter { it.value.type == type }
+            .map { (slotIndex, building) -> slotIndex to building.level }
+            .ifEmpty { listOf(null to 0) }
         val productionPerHour = villageProductionPerHour(specProvider)
 
-        return buildings.mapNotNull {
-            val nextLevel = it.value.level + 1
+        return buildings.mapNotNull { (slotIndex, currentLevel) ->
+            val nextLevel = currentLevel + 1
             val spec = specProvider.specLevelFor(type, nextLevel)
 
             when (spec) {
@@ -62,7 +62,7 @@ class Village(
                     }
 
                     BuildingPossibility.fromReasons(
-                        slotIndex = it.key,
+                        slotIndex = slotIndex,
                         type = type,
                         targetLevel = nextLevel,
                         reasons = reasons,
